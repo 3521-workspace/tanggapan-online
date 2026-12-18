@@ -5,6 +5,11 @@ import { getActiveTahapan } from "@/lib/syncdata";
 import { saveUploadedFile, saveBase64Signature } from "@/lib/upload";
 import { sendPengajuanTerkirimMail, sendTanggapanMasukAdminMail } from "@/lib/mail";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import {
+  formatWhatsAppNumber,
+  resolveJalurLayanan,
+  sendPtspWebhook,
+} from "@/lib/ptsp";
 
 const TMS_CATEGORY_MAP: Record<string, string> = {
   MENINGGAL: "MENINGGAL (1)",
@@ -102,6 +107,12 @@ export async function POST(request: Request) {
     if (!responderName || responderNik.length !== 16 || !responderContact || !responderEmail) {
       return NextResponse.json(
         { success: false, message: "Data pelapor (Nama, NIK, WhatsApp, Email) wajib diisi lengkap." },
+        { status: 400 }
+      );
+    }
+    if (responderContact.length < 8) {
+      return NextResponse.json(
+        { success: false, message: "Nomor WhatsApp pelapor wajib diisi minimal 8 digit angka." },
         { status: 400 }
       );
     }
@@ -206,10 +217,29 @@ export async function POST(request: Request) {
 
       await connection.commit();
 
+      // Kirim Webhook ke PTSP Digital KPU Kabupaten Ngawi (timeout 5 detik, gagal tidak menggagalkan simpan Tangmas)
+      const jalurLayanan = resolveJalurLayanan(formData, request.url);
+      const wilayahStr =
+        [originalKecamatan, originalKelurahan].filter(Boolean).join(" - ") || "-";
+      const ptspResult = await sendPtspWebhook({
+        nama_pemohon: responderName,
+        no_wa: formatWhatsAppNumber(responderContact),
+        nik: originalNik || responderNik || undefined,
+        email: responderEmail || undefined,
+        jenis_laporan: "Pemilih TMS",
+        keperluan: `Pelaporan Pemilih TMS (${kategoriTms}) atas nama ${originalNama || "-"} (NIK: ${originalNik})`,
+        wilayah: wilayahStr,
+        tangmas_ref: idResponse,
+        jalur_layanan: jalurLayanan,
+      });
+
       // Kirim Notifikasi Email Asynchronous (tanpa memblokir respon client)
       sendPengajuanTerkirimMail({
         toEmail: responderEmail,
         namaPelapor: responderName,
+        idResponse,
+        kodeTiket: ptspResult?.kode_tiket,
+        trackUrl: ptspResult?.track_url,
       }).catch((mErr) => console.error("[Mail] Error sending pengajuan mail:", mErr));
 
       sendTanggapanMasukAdminMail({
@@ -220,12 +250,16 @@ export async function POST(request: Request) {
         kontakPelapor: responderContact,
         namaPemilih: originalNama,
         nikPemilih: originalNik,
+        kodeTiket: ptspResult?.kode_tiket,
+        trackUrl: ptspResult?.track_url,
       }).catch((mErr) => console.error("[Mail] Error sending admin notification:", mErr));
 
       return NextResponse.json({
         success: true,
         message: "Laporan Pemilih TMS berhasil disimpan.",
         id_response: idResponse,
+        kode_tiket: ptspResult?.kode_tiket || null,
+        track_url: ptspResult?.track_url || null,
       });
     } catch (dbErr: any) {
       await connection.rollback();

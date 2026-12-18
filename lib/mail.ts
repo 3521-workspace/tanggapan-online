@@ -25,15 +25,39 @@ const ADMIN_TARGET_EMAIL =
 export async function sendPengajuanTerkirimMail({
   toEmail,
   namaPelapor,
+  idResponse,
+  kodeTiket,
+  trackUrl,
 }: {
   toEmail: string;
   namaPelapor: string;
+  idResponse?: string;
+  kodeTiket?: string | null;
+  trackUrl?: string | null;
 }) {
   if (!toEmail || !toEmail.includes("@")) return null;
 
   const waLink = `https://wa.me/62859106510645?text=Halo%20Admin%20KPU%20Ngawi%2C%20saya%20ingin%20tindak%20lanjut%20laporan%20tanggapan%20masyarakat%20atas%20nama%20${encodeURIComponent(
     namaPelapor
-  )}.`;
+  )}${kodeTiket ? `%20dengan%20kode%20tiket%20${encodeURIComponent(kodeTiket)}` : ""}.`;
+
+  const ptspBlock = kodeTiket
+    ? `
+        <div style="margin: 20px 0; padding: 16px; background-color: #f0fdf4; border-radius: 6px; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a;">
+          <p style="margin: 0 0 6px 0; color: #166534; font-size: 13px; font-weight: 600;">Tiket Layanan PTSP Digital KPU Kabupaten Ngawi:</p>
+          <p style="margin: 0 0 12px 0; font-size: 20px; font-weight: 700; font-family: monospace; color: #14532d; letter-spacing: 0.5px;">${kodeTiket}</p>
+          ${
+            trackUrl
+              ? `<a href="${trackUrl}" target="_blank" style="display: inline-block; background-color: #16a34a; color: #ffffff; text-decoration: none; padding: 9px 18px; border-radius: 6px; font-size: 13px; font-weight: bold;">Lacak Tiket di PTSP</a>`
+              : ""
+          }
+        </div>
+      `
+    : "";
+
+  const refBlock = idResponse
+    ? `<p style="color: #555555; font-size: 13px; margin: 0 0 12px 0;">ID Registrasi Tangmas: <strong style="font-family: monospace;">${idResponse}</strong></p>`
+    : "";
 
   const html = `
     <!DOCTYPE html>
@@ -52,6 +76,8 @@ export async function sendPengajuanTerkirimMail({
           Pengajuan Anda telah berhasil terkirim ke sistem kami dan akan segera diproses oleh tim verifikator maksimal dalam waktu
           <strong>3×24 jam</strong>. Mohon menunggu dan pantau kotak masuk email Anda secara berkala untuk informasi lebih lanjut.
         </p>
+        ${refBlock}
+        ${ptspBlock}
         <div style="margin: 20px 0; padding: 15px; background-color: #f0f7ff; border-radius: 6px; border-left: 4px solid #007bff;">
           <p style="margin: 0 0 8px 0; color: #333; font-weight: 600;">Layanan Bantuan & Tindak Lanjut:</p>
           <a href="${waLink}" target="_blank" style="display: inline-block; background-color: #25d366; color: #ffffff; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: bold;">
@@ -96,6 +122,8 @@ export async function sendTanggapanMasukAdminMail({
   kontakPelapor,
   namaPemilih,
   nikPemilih,
+  kodeTiket,
+  trackUrl,
 }: {
   jenis: "baru" | "ubah" | "tms";
   idResponse: string;
@@ -104,6 +132,8 @@ export async function sendTanggapanMasukAdminMail({
   kontakPelapor?: string;
   namaPemilih?: string;
   nikPemilih?: string;
+  kodeTiket?: string | null;
+  trackUrl?: string | null;
 }) {
   const targetEmail = ADMIN_TARGET_EMAIL;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -166,6 +196,15 @@ export async function sendTanggapanMasukAdminMail({
           ${
             nikPemilih
               ? `<tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">NIK Pemilih:</td><td style="padding: 8px 0;">${nikPemilih}</td></tr>`
+              : ""
+          }
+          ${
+            kodeTiket
+              ? `<tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">Kode Tiket PTSP:</td><td style="padding: 8px 0; font-weight: 700; font-family: monospace; color: #16a34a;">${
+                  trackUrl
+                    ? `<a href="${trackUrl}" target="_blank" style="color: #16a34a; text-decoration: none;">${kodeTiket}</a>`
+                    : kodeTiket
+                }</td></tr>`
               : ""
           }
         </table>

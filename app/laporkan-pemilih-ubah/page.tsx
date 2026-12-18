@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import Swal from "sweetalert2";
 import SignaturePadComponent, { SignaturePadHandle } from "@/components/SignaturePadComponent";
 import Turnstile, { TurnstileHandle } from "@/components/Turnstile";
+import SubmissionSuccessView, { SubmissionSuccessData } from "@/components/SubmissionSuccessView";
 import { useTTS } from "@/lib/useTTS";
 
 interface WilayahData {
@@ -69,6 +70,9 @@ function PemilihUbahContent() {
   const [ktpPelaporFile, setKtpPelaporFile] = useState<File | null>(null);
   const [signatureData, setSignatureData] = useState<string>("");
   const [turnstileToken, setTurnstileToken] = useState<string>("");
+  const [sumber, setSumber] = useState<string>("");
+  const [jalur, setJalur] = useState<string>("");
+  const [submittedResult, setSubmittedResult] = useState<SubmissionSuccessData | null>(null);
 
   const sigPadRef = useRef<SignaturePadHandle>(null);
   const turnstileRef = useRef<TurnstileHandle>(null);
@@ -168,6 +172,11 @@ function PemilihUbahContent() {
   useEffect(() => {
     const paramNik = searchParams.get("nik")?.trim() || "";
     const paramKk = searchParams.get("kk")?.trim() || "";
+    const paramSumber = searchParams.get("sumber")?.trim().toLowerCase() || "";
+    const paramJalur = searchParams.get("jalur")?.trim().toLowerCase() || "";
+
+    if (paramSumber) setSumber(paramSumber);
+    if (paramJalur) setJalur(paramJalur);
 
     if (paramNik && paramNik.length === 16) {
       setLookupNik(paramNik);
@@ -242,8 +251,8 @@ function PemilihUbahContent() {
       Swal.fire({ icon: "error", title: "Alamat Pelapor Wajib Diisi!" });
       return;
     }
-    if (responderContact.length < 9) {
-      Swal.fire({ icon: "error", title: "Nomor WhatsApp Pelapor harus valid (10-15 digit)!" });
+    if (responderContact.length < 8) {
+      Swal.fire({ icon: "error", title: "Nomor WhatsApp Pelapor wajib diisi minimal 8 digit angka!" });
       return;
     }
     if (!responderEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(responderEmail)) {
@@ -331,6 +340,9 @@ function PemilihUbahContent() {
       fd.append("signature_data", signatureData);
       fd.append("cf-turnstile-response", turnstileToken);
       fd.append("turnstileToken", turnstileToken);
+      if (sumber) fd.append("sumber", sumber);
+      if (jalur) fd.append("jalur", jalur);
+      fd.append("jalur_layanan", jalur === "offline" ? "offline" : "online");
 
       const res = await fetch("/api/laporkan-pemilih-ubah", {
         method: "POST",
@@ -345,15 +357,17 @@ function PemilihUbahContent() {
       setTurnstileToken("");
 
       if (json.success) {
-        speakAlert("Laporan perubahan data pemilih berhasil terkirim. Terima kasih atas partisipasi Anda.");
-        await Swal.fire({
-          icon: "success",
-          title: "Laporan Berhasil Terkirim!",
-          html: "Tanggapan masyarakat untuk <strong>Ubah Data Pemilih</strong> telah berhasil dikirim ke KPU Kabupaten Ngawi.<br>Terima kasih atas partisipasi Anda.",
-          confirmButtonColor: "#28a745",
+        speakAlert(
+          json.kode_tiket
+            ? `Laporan perubahan data pemilih berhasil terkirim dengan kode tiket PTSP ${json.kode_tiket}. Terima kasih atas partisipasi Anda.`
+            : "Laporan perubahan data pemilih berhasil terkirim. Terima kasih atas partisipasi Anda."
+        );
+        setSubmittedResult({
+          idResponse: json.id_response || "",
+          kodeTiket: json.kode_tiket || null,
+          trackUrl: json.track_url || null,
         });
-
-        window.location.href = "/";
+        window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
         Swal.fire({
           icon: "error",
@@ -405,12 +419,39 @@ function PemilihUbahContent() {
           Formulir Tanggapan Masyarakat <br /> KPU Kabupaten Ngawi
         </h1>
         <p className="subtitle" style={{ fontWeight: 600, color: "#007bff" }}>
-          Laporkan Ubah Data Pemilih {voter ? `(Langkah ${step} dari 4)` : ""}
+          {submittedResult
+            ? "Bukti Pengiriman Laporan Ubah Data Pemilih"
+            : `Laporkan Ubah Data Pemilih ${voter ? `(Langkah ${step} dari 4)` : ""}`}
         </p>
+        {(sumber === "ptsp" || jalur === "offline") && (
+          <div style={{ marginTop: 6 }}>
+            <span
+              style={{
+                display: "inline-block",
+                fontSize: 12,
+                fontWeight: 600,
+                padding: "4px 10px",
+                borderRadius: 999,
+                backgroundColor: "#eef2ff",
+                color: "#3730a3",
+                border: "1px solid #c7d2fe",
+              }}
+            >
+              {sumber === "ptsp" ? "Terhubung PTSP Digital" : "Layanan Tangmas"}
+              {jalur === "offline" ? " • Jalur Offline" : ""}
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Lookup Card jika belum ada Voter */}
-      {!voter ? (
+      {submittedResult ? (
+        <SubmissionSuccessView
+          jenisLaporan="Ubah Data Pemilih"
+          data={submittedResult}
+          sumber={sumber}
+          jalur={jalur}
+        />
+      ) : !voter ? (
         <div className="form-container">
           <div className="alert alert-info">
             Masukkan Nomor Kartu Keluarga (KK) dan NIK pemilih yang ingin diubah datanya untuk memuat data dari DPT.

@@ -38,6 +38,24 @@ export default function LandingPage() {
   const [turnstileToken, setTurnstileToken] = useState<string>("");
   const turnstileRef = useRef<TurnstileHandle>(null);
 
+  const buildReportUrl = (path: string, extraParams?: Record<string, string>) => {
+    const params = new URLSearchParams();
+    if (extraParams) {
+      Object.entries(extraParams).forEach(([k, v]) => {
+        if (v) params.set(k, v);
+      });
+    }
+    if (typeof window !== "undefined") {
+      const current = new URLSearchParams(window.location.search);
+      const sumber = current.get("sumber")?.trim();
+      const jalur = current.get("jalur")?.trim();
+      if (sumber) params.set("sumber", sumber);
+      if (jalur) params.set("jalur", jalur);
+    }
+    const qs = params.toString();
+    return qs ? `${path}?${qs}` : path;
+  };
+
   const { ttsEnabled, toggleTts, speak, speakAlert, handleNumericInput, bacaNarasiHasil } = useTTS();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -179,7 +197,7 @@ export default function LandingPage() {
         }).then((swalResult) => {
           if (swalResult.isConfirmed) {
             speakAlert("Membuka formulir pemilih baru.");
-            window.location.href = "/laporkan-pemilih-baru";
+            window.location.href = buildReportUrl("/laporkan-pemilih-baru");
           }
         });
       }
@@ -246,7 +264,10 @@ export default function LandingPage() {
       },
     }).then((result) => {
       if (result.isConfirmed && result.value) {
-        window.location.href = `/laporkan-pemilih-ubah?nik=${result.value.nik}&kk=${result.value.kk}`;
+        window.location.href = buildReportUrl("/laporkan-pemilih-ubah", {
+          nik: result.value.nik,
+          kk: result.value.kk,
+        });
       }
     });
   };
@@ -263,7 +284,7 @@ export default function LandingPage() {
       cancelButtonColor: "#6c757d",
     }).then((result) => {
       if (result.isConfirmed) {
-        window.location.href = "/laporkan-pemilih-baru";
+        window.location.href = buildReportUrl("/laporkan-pemilih-baru");
       }
     });
   };
@@ -305,7 +326,10 @@ export default function LandingPage() {
       },
     }).then((result) => {
       if (result.isConfirmed && result.value) {
-        window.location.href = `/laporkan-pemilih-tms?nik=${result.value.nik}&kk=${result.value.kk}`;
+        window.location.href = buildReportUrl("/laporkan-pemilih-tms", {
+          nik: result.value.nik,
+          kk: result.value.kk,
+        });
       }
     });
   };
